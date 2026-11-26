@@ -75,6 +75,18 @@ public class BlinkLastChunkedOperator extends CopyingPermutedBlinkFirstOrLastChu
     }
 
     @Override
+    public boolean supportsRowSetSummary() {
+        return true;
+    }
+
+    @Override
+    public boolean addRowSetSummary(final SingletonContext context, final long firstRowKey, final long lastRowKey,
+            final long size, final long destination) {
+        redirections.set(destination, lastRowKey);
+        return true;
+    }
+
+    @Override
     public void propagateInitialState(@NotNull final QueryTable resultTable, int startingDestinationsCount) {
         copyStreamToResult(resultTable.getRowSet());
         redirections = null;

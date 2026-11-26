@@ -110,6 +110,18 @@ class CountAggregationOperator extends BasicStateChangeRecorder implements Itera
     }
 
     @Override
+    public boolean supportsRowSetSummary() {
+        return true;
+    }
+
+    @Override
+    public boolean addRowSetSummary(SingletonContext context, long firstRowKey, long lastRowKey, long size,
+            long destination) {
+        recordAdd(destination, size);
+        return true;
+    }
+
+    @Override
     public void modifyChunk(BucketedContext context, Chunk<? extends Values> previousValues,
             Chunk<? extends Values> newValues, LongChunk<? extends RowKeys> postShiftRowKeys,
             IntChunk<RowKeys> destinations, IntChunk<ChunkPositions> startPositions, IntChunk<ChunkLengths> length,

@@ -257,6 +257,35 @@ public interface IterativeChunkedAggregationOperator {
     }
 
     /**
+     * Whether {@link #addRowSet(SingletonContext, RowSet, long)} uses only the {@link RowSet#isEmpty() emptiness},
+     * {@link RowSet#firstRowKey() first row key}, {@link RowSet#lastRowKey() last row key}, and {@link RowSet#size()
+     * size} of the RowSet, such that {@link #addRowSetSummary(SingletonContext, long, long, long, long)} is equivalent.
+     * Operators returning true must also return true from {@link #unchunkedRowSet()}.
+     *
+     * @return true if this operator supports {@link #addRowSetSummary(SingletonContext, long, long, long, long)}
+     */
+    default boolean supportsRowSetSummary() {
+        return false;
+    }
+
+    /**
+     * Equivalent to {@link #addRowSet(SingletonContext, RowSet, long)} for a non-empty RowSet with the given summary
+     * properties, without requiring the RowSet itself. Only called when {@link #supportsRowSetSummary()} is true, and
+     * only with {@code size > 0}.
+     *
+     * @param context the singleton context
+     * @param firstRowKey the first row key of the RowSet
+     * @param lastRowKey the last row key of the RowSet
+     * @param size the size of the RowSet, always positive
+     * @param destination the destination slot
+     * @return the same value {@link #addRowSet(SingletonContext, RowSet, long)} would return
+     */
+    default boolean addRowSetSummary(SingletonContext context, long firstRowKey, long lastRowKey, long size,
+            long destination) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * Ensure that this operator can handle destinations up to tableSize - 1.
      *
      * @param tableSize the new size of the table

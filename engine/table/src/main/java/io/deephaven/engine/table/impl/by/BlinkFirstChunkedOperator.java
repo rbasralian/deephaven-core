@@ -134,6 +134,17 @@ public class BlinkFirstChunkedOperator extends BaseBlinkFirstOrLastChunkedOperat
         return maybeAssignFirst(destination, rowSet.firstRowKey());
     }
 
+    @Override
+    public boolean supportsRowSetSummary() {
+        return true;
+    }
+
+    @Override
+    public boolean addRowSetSummary(final SingletonContext context, final long firstRowKey, final long lastRowKey,
+            final long size, final long destination) {
+        return maybeAssignFirst(destination, firstRowKey);
+    }
+
     private boolean maybeAssignFirst(final long destination, final long sourceIndexKey) {
         if (destination < nextDestination) {
             // Skip anything that's not new, it cannot change the first key

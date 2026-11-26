@@ -10,6 +10,7 @@ import io.deephaven.engine.table.DataIndexOptions;
 import io.deephaven.engine.table.Table;
 import io.deephaven.engine.table.impl.indexer.DataIndexer;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Function;
@@ -88,6 +89,24 @@ public class RemappedDataIndex extends AbstractDataIndex implements DataIndexer.
     @NotNull
     public List<String> keyColumnNames() {
         return sourceIndex.keyColumnNames();
+    }
+
+    @Override
+    @Nullable
+    public String firstRowKeyColumnName() {
+        return sourceIndex.firstRowKeyColumnName();
+    }
+
+    @Override
+    @Nullable
+    public String lastRowKeyColumnName() {
+        return sourceIndex.lastRowKeyColumnName();
+    }
+
+    @Override
+    @Nullable
+    public String rowSetSizeColumnName() {
+        return sourceIndex.rowSetSizeColumnName();
     }
 
     @Override

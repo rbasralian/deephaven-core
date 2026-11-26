@@ -33,6 +33,7 @@ import io.deephaven.engine.table.impl.sources.regioned.SymbolTableSource;
 import io.deephaven.engine.table.impl.util.ChunkUtils;
 import io.deephaven.engine.table.impl.util.UpdateSizeCalculator;
 import io.deephaven.engine.table.iterators.ChunkedColumnIterator;
+import io.deephaven.engine.table.iterators.ChunkedLongColumnIterator;
 import io.deephaven.util.QueryConstants;
 import io.deephaven.util.SafeCloseable;
 import io.deephaven.util.SafeCloseableArray;
@@ -1712,9 +1713,13 @@ public class ChunkedOperatorAggregationHelper {
 
         // Add the index row sets to the internal grouping. Note that we have not flattened the RowSet column, but
         // doIndexedAddition operations based on row position.
-        try (final CloseableIterator<RowSet> groupRowSetIterator =
-                ChunkedColumnIterator.make(dataIndex.rowSetColumn(), indexTable.getRowSet())) {
-            doIndexedAddition(ac, groupRowSetIterator::next, groupCount, CHUNK_SIZE);
+        if (useRowSetSummaries(dataIndex, ac)) {
+            doIndexedSummaryAddition(ac, dataIndex, indexTable, indexTable.getRowSet(), false, groupCount);
+        } else {
+            try (final CloseableIterator<RowSet> groupRowSetIterator =
+                    ChunkedColumnIterator.make(dataIndex.rowSetColumn(), indexTable.getRowSet())) {
+                doIndexedAddition(ac, groupRowSetIterator::next, groupCount, CHUNK_SIZE);
+            }
         }
 
         final QueryTable result = new QueryTable(RowSetFactory.flat(groupCount).toTracking(), resultColumnSourceMap);
@@ -1750,6 +1755,59 @@ public class ChunkedOperatorAggregationHelper {
             finalResult.setFlat();
         }
         return finalResult;
+    }
+
+    /**
+     * @return whether the index's row set summary columns can be used in place of its RowSets for this aggregation
+     */
+    private static boolean useRowSetSummaries(@NotNull final BasicDataIndex dataIndex,
+            @NotNull final AggregationContext ac) {
+        return dataIndex.hasRowSetSummaryColumns() && ac.supportsRowSetSummaries();
+    }
+
+    /**
+     * Like {@link #doIndexedAddition}, but driven by the index's first row key, last row key, and row set size columns,
+     * without reading the RowSet column.
+     */
+    private static void doIndexedSummaryAddition(
+            @NotNull final AggregationContext ac,
+            @NotNull final BasicDataIndex dataIndex,
+            @NotNull final Table indexTable,
+            @NotNull final RowSet indexRowSet,
+            final boolean usePrev,
+            final int indexEntryCount) {
+        final ColumnSource<Long> firstColumn =
+                indexSummaryColumn(indexTable, dataIndex.firstRowKeyColumnName(), usePrev);
+        final ColumnSource<Long> lastColumn = indexSummaryColumn(indexTable, dataIndex.lastRowKeyColumnName(), usePrev);
+        final ColumnSource<Long> sizeColumn = indexSummaryColumn(indexTable, dataIndex.rowSetSizeColumnName(), usePrev);
+
+        final IterativeChunkedAggregationOperator.SingletonContext[] operatorContexts =
+                new IterativeChunkedAggregationOperator.SingletonContext[ac.size()];
+        try (final SafeCloseable ignored = new SafeCloseableArray<>(operatorContexts);
+                final ChunkedLongColumnIterator firstIt = new ChunkedLongColumnIterator(firstColumn, indexRowSet);
+                final ChunkedLongColumnIterator lastIt = new ChunkedLongColumnIterator(lastColumn, indexRowSet);
+                final ChunkedLongColumnIterator sizeIt = new ChunkedLongColumnIterator(sizeColumn, indexRowSet)) {
+            ac.ensureCapacity(indexEntryCount);
+            ac.initializeSingletonContexts(operatorContexts, CHUNK_SIZE);
+            for (int ii = 0; ii < indexEntryCount; ++ii) {
+                final long firstRowKey = firstIt.nextLong();
+                final long lastRowKey = lastIt.nextLong();
+                final long size = sizeIt.nextLong();
+                if (size == 0) {
+                    continue;
+                }
+                for (int oi = 0; oi < ac.size(); ++oi) {
+                    ac.operators[oi].addRowSetSummary(operatorContexts[oi], firstRowKey, lastRowKey, size, ii);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ColumnSource<Long> indexSummaryColumn(
+            @NotNull final Table indexTable, @NotNull final String name, final boolean usePrev) {
+        final ColumnSource<Long> column = indexTable.getColumnSource(name, long.class);
+        return usePrev && !column.isImmutable() ? column.getPrevSource() : column;
     }
 
     private static void doIndexedAddition(
@@ -2042,9 +2100,6 @@ public class ChunkedOperatorAggregationHelper {
                 .map(ReinterpretUtils::maybeConvertToPrimitive)
                 .map(cs -> usePrev && !cs.isImmutable() ? cs.getPrevSource() : cs)
                 .toArray(ColumnSource[]::new);
-        final ColumnSource<RowSet> groupRowSetColumn = usePrev
-                ? dataIndex.rowSetColumn().getPrevSource() // Note that RowSets are mutable
-                : dataIndex.rowSetColumn();
 
         // @formatter:off
         try (final SafeCloseable bc = stateManager.makeAggregationStateBuildContext(indexKeySources, indexEntryCount);
@@ -2061,6 +2116,13 @@ public class ChunkedOperatorAggregationHelper {
             Assert.eq(outputPosition.get(), "outputPosition.get()", indexEntryCount, "indexEntryCount");
         }
 
+        if (useRowSetSummaries(dataIndex, ac)) {
+            doIndexedSummaryAddition(ac, dataIndex, indexTable, indexRowSet, usePrev, indexEntryCount);
+            return;
+        }
+        final ColumnSource<RowSet> groupRowSetColumn = usePrev
+                ? dataIndex.rowSetColumn().getPrevSource() // Note that RowSets are mutable
+                : dataIndex.rowSetColumn();
         try (final CloseableIterator<RowSet> groupRowSetIterator =
                 ChunkedColumnIterator.make(groupRowSetColumn, indexRowSet)) {
             doIndexedAddition(ac, groupRowSetIterator::next, indexEntryCount, CHUNK_SIZE);

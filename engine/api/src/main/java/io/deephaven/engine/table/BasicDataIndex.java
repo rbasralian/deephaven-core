@@ -4,9 +4,11 @@
 package io.deephaven.engine.table;
 
 import io.deephaven.engine.liveness.LivenessReferent;
+import io.deephaven.engine.rowset.RowSequence;
 import io.deephaven.engine.rowset.RowSet;
 import io.deephaven.util.annotations.FinalDefault;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
@@ -46,6 +48,73 @@ public interface BasicDataIndex extends LivenessReferent {
      */
     @NotNull
     String rowSetColumnName();
+
+    /**
+     * Get the name of an optional {@code long} column of the index {@link #table() table} holding the first row key of
+     * each row's {@link RowSet}.
+     * <p>
+     * When non-{@code null}, the named column holds, for every row of the index table, the {@link RowSet#firstRowKey()
+     * first row key} of the {@link RowSet} in that row. For {@link #isRefreshing() refreshing} indexes, this holds for
+     * both current and previous values. A row whose RowSet is empty has a first row key of
+     * {@link RowSequence#NULL_ROW_KEY}. Reading the column must not require reading the {@link RowSet} column.
+     * <p>
+     * The engine only uses the row set summary columns when all of {@link #firstRowKeyColumnName()},
+     * {@link #lastRowKeyColumnName()}, and {@link #rowSetSizeColumnName()} are non-{@code null}; see
+     * {@link #hasRowSetSummaryColumns()}.
+     *
+     * @return The first row key column name, or {@code null} if this index does not provide one
+     */
+    @Nullable
+    default String firstRowKeyColumnName() {
+        return null;
+    }
+
+    /**
+     * Get the name of an optional {@code long} column of the index {@link #table() table} holding the last row key of
+     * each row's {@link RowSet}.
+     * <p>
+     * When non-{@code null}, the named column holds, for every row of the index table, the {@link RowSet#lastRowKey()
+     * last row key} of the {@link RowSet} in that row. For {@link #isRefreshing() refreshing} indexes, this holds for
+     * both current and previous values. A row whose RowSet is empty has a last row key of
+     * {@link RowSequence#NULL_ROW_KEY}. Reading the column must not require reading the {@link RowSet} column.
+     *
+     * @return The last row key column name, or {@code null} if this index does not provide one
+     * @see #firstRowKeyColumnName()
+     */
+    @Nullable
+    default String lastRowKeyColumnName() {
+        return null;
+    }
+
+    /**
+     * Get the name of an optional {@code long} column of the index {@link #table() table} holding the size of each
+     * row's {@link RowSet}.
+     * <p>
+     * When non-{@code null}, the named column holds, for every row of the index table, the {@link RowSet#size() size}
+     * of the {@link RowSet} in that row. For {@link #isRefreshing() refreshing} indexes, this holds for both current
+     * and previous values. Reading the column must not require reading the {@link RowSet} column.
+     *
+     * @return The row set size column name, or {@code null} if this index does not provide one
+     * @see #firstRowKeyColumnName()
+     */
+    @Nullable
+    default String rowSetSizeColumnName() {
+        return null;
+    }
+
+    /**
+     * Whether this index provides all of the row set summary columns: {@link #firstRowKeyColumnName()},
+     * {@link #lastRowKeyColumnName()}, and {@link #rowSetSizeColumnName()}. The engine uses the summary columns, in
+     * preference to the {@link #rowSetColumn() RowSet column}, only when this is {@code true}.
+     *
+     * @return {@code true} if all three row set summary columns are present
+     */
+    @FinalDefault
+    default boolean hasRowSetSummaryColumns() {
+        return firstRowKeyColumnName() != null
+                && lastRowKeyColumnName() != null
+                && rowSetSizeColumnName() != null;
+    }
 
     /**
      * Get the key {@link ColumnSource ColumnSources} of the index {@link #table() table}.

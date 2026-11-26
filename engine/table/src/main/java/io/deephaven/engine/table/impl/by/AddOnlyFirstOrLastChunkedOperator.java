@@ -56,6 +56,17 @@ public class AddOnlyFirstOrLastChunkedOperator extends BaseAddOnlyFirstOrLastChu
         return updateRedirections(destination, candidate);
     }
 
+    @Override
+    public boolean supportsRowSetSummary() {
+        return true;
+    }
+
+    @Override
+    public boolean addRowSetSummary(SingletonContext context, long firstRowKey, long lastRowKey, long size,
+            long destination) {
+        return updateRedirections(destination, isFirst ? firstRowKey : lastRowKey);
+    }
+
     private boolean updateRedirections(long destination, long candidate) {
         final long oldValue = redirections.getUnsafe(destination);
 

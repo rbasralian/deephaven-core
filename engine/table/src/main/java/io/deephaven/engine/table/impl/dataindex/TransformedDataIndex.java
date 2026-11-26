@@ -29,6 +29,8 @@ public class TransformedDataIndex extends LivenessArtifact implements BasicDataI
     @NotNull
     private final DataIndex parentIndex;
     private final boolean isRefreshing;
+    /** Whether intersect and invert are both absent, so the parent's row set summary columns remain valid. */
+    private final boolean transformerRowSetsUnchanged;
 
     private DataIndexTransformer transformer;
 
@@ -46,6 +48,8 @@ public class TransformedDataIndex extends LivenessArtifact implements BasicDataI
         this.parentIndex = parentIndex;
         isRefreshing = !transformer.snapshotResult() && parentIndex.isRefreshing();
         this.transformer = transformer;
+        // The transformer is released after the table is built, so capture this now.
+        transformerRowSetsUnchanged = transformer.intersectRowSet().isEmpty() && transformer.invertRowSet().isEmpty();
     }
 
     @Override
@@ -64,6 +68,24 @@ public class TransformedDataIndex extends LivenessArtifact implements BasicDataI
     @NotNull
     public String rowSetColumnName() {
         return parentIndex.rowSetColumnName();
+    }
+
+    @Override
+    @Nullable
+    public String firstRowKeyColumnName() {
+        return transformerRowSetsUnchanged ? parentIndex.firstRowKeyColumnName() : null;
+    }
+
+    @Override
+    @Nullable
+    public String lastRowKeyColumnName() {
+        return transformerRowSetsUnchanged ? parentIndex.lastRowKeyColumnName() : null;
+    }
+
+    @Override
+    @Nullable
+    public String rowSetSizeColumnName() {
+        return transformerRowSetsUnchanged ? parentIndex.rowSetSizeColumnName() : null;
     }
 
     @Override
@@ -180,6 +202,10 @@ public class TransformedDataIndex extends LivenessArtifact implements BasicDataI
         Assert.neqNull(transformer, "transformer");
         if (!transformer.sortByFirstRowKey()) {
             return indexTable;
+        }
+        if (transformerRowSetsUnchanged && parentIndex.hasRowSetSummaryColumns()) {
+            // Sort on the parent's first row key column; this never reads a RowSet.
+            return indexTable.sort(parentIndex.firstRowKeyColumnName());
         }
         return indexTable
                 .updateView(List.of(new FunctionalColumnLong<>(

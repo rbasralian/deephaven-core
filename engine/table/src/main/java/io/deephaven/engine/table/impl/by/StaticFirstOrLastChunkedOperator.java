@@ -72,6 +72,18 @@ public class StaticFirstOrLastChunkedOperator extends BaseAddOnlyFirstOrLastChun
     }
 
     @Override
+    public boolean supportsRowSetSummary() {
+        return true;
+    }
+
+    @Override
+    public boolean addRowSetSummary(SingletonContext context, long firstRowKey, long lastRowKey, long size,
+            long destination) {
+        redirections.set(destination, isFirst ? firstRowKey : lastRowKey);
+        return true;
+    }
+
+    @Override
     public boolean unchunkedRowSet() {
         return true;
     }

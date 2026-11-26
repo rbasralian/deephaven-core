@@ -147,6 +147,15 @@ public class AggregationContext {
         return unchunkedIndices;
     }
 
+    /**
+     * @return true if every operator can be driven by RowSet summaries (first row key, last row key, size) alone, so
+     *         that an indexed aggregation need not read the RowSets themselves
+     */
+    boolean supportsRowSetSummaries() {
+        return !requiresInputs && unchunkedIndices
+                && Arrays.stream(operators).allMatch(IterativeChunkedAggregationOperator::supportsRowSetSummary);
+    }
+
     boolean requiresInputs() {
         return requiresInputs;
     }
