@@ -20,7 +20,7 @@ import io.deephaven.engine.table.impl.filter.ExtractFilterWithoutBarriers;
 import io.deephaven.engine.table.impl.filter.ExtractRespectedBarriers;
 import io.deephaven.engine.table.impl.select.WhereFilter;
 import io.deephaven.engine.table.impl.util.JobScheduler;
-import io.deephaven.engine.table.vectors.ColumnVectors;
+import io.deephaven.engine.table.iterators.ChunkedObjectColumnIterator;
 import io.deephaven.util.SafeCloseable;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.jetbrains.annotations.NotNull;
@@ -300,10 +300,17 @@ public class DataIndexPushdownManager implements PushdownPredicateManager {
                             }
                         }
                         final Table filteredTable = toFilter.where(copiedFilter);
-                        try (final CloseableIterator<RowSet> it =
-                                ColumnVectors.ofObject(filteredTable, rowSetColumnName, RowSet.class)
-                                        .iterator()) {
-                            it.forEachRemaining(rowSet -> batcher.add(rowSet.intersect(result.maybeMatch())));
+                        // No matched key: nothing to union (the chunked iterator below needs a first row key).
+                        if (!filteredTable.isEmpty()) {
+                            // Read the matched row sets in chunks whatever their number: ColumnVectors' iterator reads
+                            // fewer than 128 rows one get() at a time, so an index that fetches row sets lazily (a
+                            // remote index) would be asked for one key at a time instead of all the matched keys at
+                            // once.
+                            try (final CloseableIterator<RowSet> it = new ChunkedObjectColumnIterator<>(
+                                    filteredTable.getColumnSource(rowSetColumnName, RowSet.class),
+                                    filteredTable.getRowSet())) {
+                                it.forEachRemaining(rowSet -> batcher.add(rowSet.intersect(result.maybeMatch())));
+                            }
                         }
                     } catch (final Exception e) {
                         throw new TableInitializationException(
