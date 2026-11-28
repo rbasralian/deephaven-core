@@ -309,6 +309,41 @@ public class AggregationProcessor implements AggregationContextFactory {
         return new AggregationProcessor(Collections.emptyList(), Type.EXPOSE_GROUP_ROW_SETS);
     }
 
+    /**
+     * Create an {@link AggregationContextFactory} that groups the input table by its keys and hands the row keys of
+     * each group to the operators that {@code operatorFactory} makes for the input table, and that records the
+     * {@link #getRowLookup(Table) row lookup} of the result, as {@link #forExposeGroupRowSets()} does. This is for
+     * operators that need only row keys, such as one that maintains per-group state derived from them; they take no
+     * input columns.
+     *
+     * @param operatorFactory makes the operators for the (coalesced) input table; each must
+     *        {@link IterativeChunkedAggregationOperator#requiresRowKeys() require row keys}
+     * @return The {@link AggregationContextFactory}
+     */
+    public static AggregationContextFactory forRowKeyOperators(
+            @NotNull final Function<QueryTable, List<IterativeChunkedAggregationOperator>> operatorFactory) {
+        return (inputTable, requireStateChangeRecorder, groupByColumns) -> {
+            final List<IterativeChunkedAggregationOperator> operators =
+                    new ArrayList<>(operatorFactory.apply((QueryTable) inputTable.coalesce()));
+            for (final IterativeChunkedAggregationOperator operator : operators) {
+                if (!operator.requiresRowKeys()) {
+                    throw new IllegalArgumentException("Operator " + operator + " does not require row keys");
+                }
+            }
+            if (requireStateChangeRecorder) {
+                operators.add(new CountAggregationOperator(null));
+            }
+            final String[][] inputNames = new String[operators.size()][];
+            Arrays.fill(inputNames, ArrayTypeUtils.EMPTY_STRING_ARRAY);
+            // noinspection unchecked
+            return new AggregationContext(
+                    operators.toArray(IterativeChunkedAggregationOperator[]::new),
+                    inputNames,
+                    new ChunkSource.WithPrev[operators.size()],
+                    new AggregationContextTransformer[] {new RowLookupAttributeSetter()});
+        };
+    }
+
     private AggregationProcessor(
             @NotNull final Collection<? extends Aggregation> aggregations,
             @NotNull final Type type) {
