@@ -129,7 +129,8 @@ public class RowKeyOperatorAggregationTest {
         final RowKeySum[] operator = new RowKeySum[1];
         final QueryTable result = ExecutionContext.getContext().getUpdateGraph().sharedLock()
                 .computeLocked(() -> ChunkedOperatorAggregationHelper.aggregation(
-                        AggregationProcessor.forRowKeyOperators(table -> List.of(operator[0] = new RowKeySum())),
+                        AggregationProcessor.forRowKeyOperators("RowKeySum",
+                                table -> List.of(operator[0] = new RowKeySum())),
                         input, true, initial, ColumnName.from("Sym")));
         // the initial keys first, in order, kept though "z" has no rows; then "b" as it is found
         assertEquals(List.of("z", "a", "b"), keys(result));
@@ -174,7 +175,7 @@ public class RowKeyOperatorAggregationTest {
         };
         assertThrows(IllegalArgumentException.class, () -> ExecutionContext.getContext().getUpdateGraph()
                 .sharedLock().computeLocked(() -> ChunkedOperatorAggregationHelper.aggregation(
-                        AggregationProcessor.forRowKeyOperators(table -> List.of(noRowKeys)),
+                        AggregationProcessor.forRowKeyOperators("RowKeySum", table -> List.of(noRowKeys)),
                         input, true, null, ColumnName.from("Sym"))));
     }
 }

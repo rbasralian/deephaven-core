@@ -316,32 +316,52 @@ public class AggregationProcessor implements AggregationContextFactory {
      * operators that need only row keys, such as one that maintains per-group state derived from them; they take no
      * input columns.
      *
+     * @param description describes the aggregation, as the name of its operation in performance logs
      * @param operatorFactory makes the operators for the (coalesced) input table; each must
      *        {@link IterativeChunkedAggregationOperator#requiresRowKeys() require row keys}
      * @return The {@link AggregationContextFactory}
      */
     public static AggregationContextFactory forRowKeyOperators(
+            @NotNull final String description,
             @NotNull final Function<QueryTable, List<IterativeChunkedAggregationOperator>> operatorFactory) {
-        return (inputTable, requireStateChangeRecorder, groupByColumns) -> {
-            final List<IterativeChunkedAggregationOperator> operators =
-                    new ArrayList<>(operatorFactory.apply((QueryTable) inputTable.coalesce()));
-            for (final IterativeChunkedAggregationOperator operator : operators) {
-                if (!operator.requiresRowKeys()) {
-                    throw new IllegalArgumentException("Operator " + operator + " does not require row keys");
-                }
+        return new AggregationContextFactory() {
+            @Override
+            public AggregationContext makeAggregationContext(
+                    @NotNull final Table inputTable,
+                    final boolean requireStateChangeRecorder,
+                    @NotNull final String... groupByColumns) {
+                return makeRowKeyOperatorAggregationContext(operatorFactory, inputTable, requireStateChangeRecorder);
             }
-            if (requireStateChangeRecorder) {
-                operators.add(new CountAggregationOperator(null));
+
+            @Override
+            public String toString() {
+                return description;
             }
-            final String[][] inputNames = new String[operators.size()][];
-            Arrays.fill(inputNames, ArrayTypeUtils.EMPTY_STRING_ARRAY);
-            // noinspection unchecked
-            return new AggregationContext(
-                    operators.toArray(IterativeChunkedAggregationOperator[]::new),
-                    inputNames,
-                    new ChunkSource.WithPrev[operators.size()],
-                    new AggregationContextTransformer[] {new RowLookupAttributeSetter()});
         };
+    }
+
+    private static AggregationContext makeRowKeyOperatorAggregationContext(
+            @NotNull final Function<QueryTable, List<IterativeChunkedAggregationOperator>> operatorFactory,
+            @NotNull final Table inputTable,
+            final boolean requireStateChangeRecorder) {
+        final List<IterativeChunkedAggregationOperator> operators =
+                new ArrayList<>(operatorFactory.apply((QueryTable) inputTable.coalesce()));
+        for (final IterativeChunkedAggregationOperator operator : operators) {
+            if (!operator.requiresRowKeys()) {
+                throw new IllegalArgumentException("Operator " + operator + " does not require row keys");
+            }
+        }
+        if (requireStateChangeRecorder) {
+            operators.add(new CountAggregationOperator(null));
+        }
+        final String[][] inputNames = new String[operators.size()][];
+        Arrays.fill(inputNames, ArrayTypeUtils.EMPTY_STRING_ARRAY);
+        // noinspection unchecked
+        return new AggregationContext(
+                operators.toArray(IterativeChunkedAggregationOperator[]::new),
+                inputNames,
+                new ChunkSource.WithPrev[operators.size()],
+                new AggregationContextTransformer[] {new RowLookupAttributeSetter()});
     }
 
     private AggregationProcessor(
