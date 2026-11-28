@@ -397,4 +397,45 @@ public class TestDataIndexer extends RefreshingTableTestCase {
         IndexValidator.validateIndex(countingTable, new String[] {"intCol", "Sym", "Sym2", "doubleCol"}, false);
         countingTable.getColumnSources().forEach(x -> ((CountingTable.MethodCounter) x).clear());
     }
+
+    private static class CountingDataIndex extends io.deephaven.engine.table.impl.dataindex.TableBackedDataIndex {
+        int validCalls;
+        int tableCalls;
+
+        CountingDataIndex(final QueryTable table, final String... keyColumnNames) {
+            super(table, keyColumnNames);
+        }
+
+        @Override
+        public boolean isValid() {
+            ++validCalls;
+            return super.isValid();
+        }
+
+        @Override
+        public Table table(final io.deephaven.engine.table.DataIndexOptions options) {
+            ++tableCalls;
+            return super.table(options);
+        }
+    }
+
+    @Test
+    public void testCompatibleIndexesDoNotTouchIncompatibleIndexes() {
+        final QueryTable table = TstUtils.testTable(
+                TableTools.col("A", 1, 2, 1, 2), TableTools.col("B", "x", "y", "z", "w"));
+        final CountingDataIndex indexA = new CountingDataIndex(table, "A");
+        final CountingDataIndex indexB = new CountingDataIndex(table, "B");
+        final DataIndexer indexer = DataIndexer.of(table.getRowSet());
+        indexer.addDataIndex(indexA);
+        indexer.addDataIndex(indexB);
+
+        final List<io.deephaven.engine.table.DataIndex> compatible =
+                indexer.getCompatibleDataIndexes(List.of(table.getColumnSource("A")));
+
+        assertEquals(1, compatible.size());
+        assertSame(indexA, compatible.get(0));
+        assertTrue(indexA.validCalls > 0);
+        assertEquals(0, indexB.validCalls);
+        assertEquals(0, indexB.tableCalls);
+    }
 }

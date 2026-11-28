@@ -225,7 +225,9 @@ public class DataIndexer implements TrackingRowSet.Indexer {
      * This will return indexes with key columns that are supersets of the supplied key columns.
      *
      * @param keyColumns The {@link ColumnSource column sources} for which to retrieve {@link DataIndex data indexes}
-     * @return All the {@link DataIndex DataIndexes} in this DataIndexer
+     * @return All the valid {@link DataIndex DataIndexes} in this DataIndexer that contain the supplied key columns
+     * @apiNote Only the compatible indexes are validated and managed by the enclosing liveness manager; an index that
+     *          does not contain the key columns is not touched, so (for example) it is not started by validation.
      */
     @NotNull
     public List<DataIndex> getCompatibleDataIndexes(@NotNull final Collection<ColumnSource<?>> keyColumns) {
@@ -234,11 +236,8 @@ public class DataIndexer implements TrackingRowSet.Indexer {
         }
 
         final List<DataIndex> result = new ArrayList<>();
-        rootCache.getAll(result, true);
-
-        return result.stream()
-                .filter(di -> di.keyColumnNamesByIndexedColumn().keySet().containsAll(keyColumns))
-                .collect(Collectors.toList());
+        rootCache.getAll(result, true, di -> di.keyColumnNamesByIndexedColumn().keySet().containsAll(keyColumns));
+        return result;
     }
 
     /**
@@ -313,7 +312,7 @@ public class DataIndexer implements TrackingRowSet.Indexer {
      */
     public List<DataIndex> dataIndexes(final boolean ensureValidAndLive) {
         final List<DataIndex> result = new ArrayList<>();
-        rootCache.getAll(result, ensureValidAndLive);
+        rootCache.getAll(result, ensureValidAndLive, di -> true);
         return result;
     }
 
@@ -508,16 +507,25 @@ public class DataIndexer implements TrackingRowSet.Indexer {
          * Get all the {@link DataIndex DataIndexes} in this cache and its descendants.
          *
          * @param result The list to which to add the {@link DataIndex DataIndexes}
-         * @param ensureValidAndLive Whether to first ensure that each {@link DataIndex} is valid and live for use
+         * @param ensureValidAndLive Whether to first ensure that each selected {@link DataIndex} is valid and live for
+         *        use
+         * @param filter Selects the {@link DataIndex DataIndexes} to return; it is applied before any validation, so
+         *        that an index that is not selected is neither validated nor managed
          */
-        private void getAll(@NotNull final List<DataIndex> result, final boolean ensureValidAndLive) {
-            final DataIndex localDataIndex = ensureValidAndLive
-                    ? validateAndManageCachedDataIndex(dataIndexReference.get())
-                    : dataIndexReference.get();
-            if (localDataIndex != null) {
-                result.add(localDataIndex);
+        private void getAll(
+                @NotNull final List<DataIndex> result,
+                final boolean ensureValidAndLive,
+                @NotNull final Predicate<DataIndex> filter) {
+            final DataIndex cachedDataIndex = dataIndexReference.get();
+            if (cachedDataIndex != null && filter.test(cachedDataIndex)) {
+                final DataIndex localDataIndex = ensureValidAndLive
+                        ? validateAndManageCachedDataIndex(cachedDataIndex)
+                        : cachedDataIndex;
+                if (localDataIndex != null) {
+                    result.add(localDataIndex);
+                }
             }
-            descendantCaches.values().forEach(cache -> cache.getAll(result, ensureValidAndLive));
+            descendantCaches.values().forEach(cache -> cache.getAll(result, ensureValidAndLive, filter));
         }
 
         /**
