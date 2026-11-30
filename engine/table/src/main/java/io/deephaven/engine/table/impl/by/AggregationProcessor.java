@@ -110,6 +110,7 @@ import io.deephaven.qst.type.IntType;
 import io.deephaven.qst.type.StringType;
 import io.deephaven.time.DateTimeUtils;
 import io.deephaven.util.annotations.FinalDefault;
+import io.deephaven.util.annotations.InternalUseOnly;
 import io.deephaven.util.type.ArrayTypeUtils;
 import io.deephaven.vector.ObjectVector;
 import io.deephaven.vector.ObjectVectorDirect;
@@ -321,6 +322,7 @@ public class AggregationProcessor implements AggregationContextFactory {
      *        {@link IterativeChunkedAggregationOperator#requiresRowKeys() require row keys}
      * @return The {@link AggregationContextFactory}
      */
+    @InternalUseOnly
     public static AggregationContextFactory forRowKeyOperators(
             @NotNull final String description,
             @NotNull final Function<QueryTable, List<IterativeChunkedAggregationOperator>> operatorFactory) {
