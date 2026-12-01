@@ -4054,4 +4054,22 @@ public abstract class QueryTableWhereTest {
         assertEquals("beginOperation failed", failure.getMessage());
         assertEquals(1, closed.get());
     }
+
+    @Test
+    public void testDataIndexMultiKeyInterleavedMatchesPlainFilter() {
+        // Several matched keys whose rows interleave, including a key with no rows, and a result that is a sparse
+        // subset of the source.
+        final int size = 300_000;
+        final QueryTable plain = (QueryTable) emptyTable(size).update("K = (int) (ii % 7)", "V = ii");
+        final QueryTable indexed = (QueryTable) emptyTable(size).update("K = (int) (ii % 7)", "V = ii");
+        assertNotNull(DataIndexer.getOrCreateDataIndex(indexed, "K"));
+
+        for (final String filter : new String[] {
+                "K in 1, 3, 5", "K in 2", "K in 100", "K in 0, 100, 6", "K in 0, 1, 2, 3, 4, 5, 6", "K >= 4"}) {
+            final Table expected = plain.where(filter);
+            final Table actual = indexed.where(filter);
+            assertTableEquals(expected, actual);
+            assertEquals(expected.getRowSet().size(), actual.getRowSet().size());
+        }
+    }
 }
