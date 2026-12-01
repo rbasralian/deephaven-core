@@ -342,6 +342,29 @@ public class AggregationProcessor implements AggregationContextFactory {
         };
     }
 
+    /**
+     * Build the {@link AggregationContext} that {@link #forRowKeyOperators} makes for one aggregation. It is laid out
+     * like {@link #makeExposedGroupRowSetAggregationContext}, with the caller's operators in place of the
+     * {@link GroupByChunkedOperator}:
+     * <ul>
+     * <li>The operators are the ones {@code operatorFactory} makes for the coalesced input table.</li>
+     * <li>No operator reads an input column: each gets an empty array of input column names and a {@code null} input
+     * source, so the row keys of its groups are its only input. An operator that does not
+     * {@link IterativeChunkedAggregationOperator#requiresRowKeys() require row keys} is rejected.</li>
+     * <li>If the caller requires a {@link StateChangeRecorder}, a {@link CountAggregationOperator} with no result
+     * column ({@code null} name) is appended to serve as one, as the other contexts without input columns
+     * ({@link #makeExposedGroupRowSetAggregationContext}, {@link #makeEmptyAggregationContext}) do.</li>
+     * <li>A {@link RowLookupAttributeSetter} transforms the result, recording its {@link #getRowLookup(Table) row
+     * lookup}.</li>
+     * </ul>
+     *
+     * @param operatorFactory makes the operators for the coalesced input table
+     * @param inputTable the table to aggregate; it is coalesced before {@code operatorFactory} is called
+     * @param requireStateChangeRecorder whether the context must hold a {@link StateChangeRecorder} (see
+     *        {@link AggregationContextFactory#makeAggregationContext})
+     * @return the context
+     * @throws IllegalArgumentException if an operator does not require row keys
+     */
     private static AggregationContext makeRowKeyOperatorAggregationContext(
             @NotNull final Function<QueryTable, List<IterativeChunkedAggregationOperator>> operatorFactory,
             @NotNull final Table inputTable,
@@ -354,8 +377,10 @@ public class AggregationProcessor implements AggregationContextFactory {
             }
         }
         if (requireStateChangeRecorder) {
+            // records state changes, and adds no result column
             operators.add(new CountAggregationOperator(null));
         }
+        // no operator reads an input column: empty input column names here, and null input sources below
         final String[][] inputNames = new String[operators.size()][];
         Arrays.fill(inputNames, ArrayTypeUtils.EMPTY_STRING_ARRAY);
         // noinspection unchecked
